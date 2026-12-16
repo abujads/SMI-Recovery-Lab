@@ -1,236 +1,30 @@
-# SMI Recovery Lab
+# SMI Recovery Lab v0.24 — Recovery and extraction edition
 
-An independent, research-oriented SSD firmware diagnostics and data recovery toolkit for Silicon Motion (SMI) controllers.
+Windows desktop research utility. Python 3.10+ with Tkinter. No bundled firmware executables or loader binaries. Extract the ZIP and run START-WINDOWS.bat (administrator for physical disks only). For offline jobs run `py -3 gui.py` without elevation. This is not a hardware write blocker.
 
-The primary objective is to develop an affordable SSD data recovery solution with firmware-level diagnostics, NAND access, Service Area analysis, virtual translator reconstruction and logical data extraction, similar in functionality to professional SSD recovery platforms.
+## Actual recovery workflow
 
-**Current version:** v0.24 — Experimental Development
+1. Initialize the SSD externally in Easy Tools, MRT or PC-3000. Verify logical user-area access, not just ROM Debug status. If needed, use the external tool to build its virtual translator and export its logical image. Closing the external tool may lose a virtual translator implemented inside that tool.
+2. If Windows can independently read the original user LBAs, release the external tool without power cycling if supported. In this application Scan Drives, select the patient and optionally Attach Initialized SSD. The mode and NAND ID are operator-reported; standard IDENTIFY does not verify ROM Debug. Never interpret the ROM placeholder as original capacity.
+3. Acquire Logical SSD Image. Confirm the acquisition length against the original capacity. Live acquisition uses a read-only OS disk handle, normal OS reads and 1 MiB chunks, not vendor commands. Source is checked against current Windows enumeration and boot/system disks are blocked. Select a new output on a different local physical disk. The destination check rejects reparse-point directories and ambiguous volume mappings. Length must be 4096-byte aligned; a nonaligned tail is not acquired by this release. The user can select a smaller aligned length for a test. Do not disconnect any disks during acquisition.
+4. The default read-error policy stops on the first failure. Optional skip mode records an entire unreadable chunk as zero placeholders and stops after eight consecutive failures. No automatic retries or resets. The image and adjacent coverage CSV report all acquired, missing and unacquired ranges. A failed/partial job is not complete recovery. The SHA-256 describes the output bytes including any placeholders, not unread original bytes. An I/O exception or power loss may leave partial files; do not treat them as complete. No resume or user cancel is implemented; Windows driver timeouts are outside application control. Use specialist hardware imaging for unstable media.
+5. If an external tool already produced a raw logical image, skip live acquisition. Copy and Hash Image is optional. Use Inspect Logical Partitions, choose the correct logical sector size (512 or 4096), and note the partition byte offset. Primary MBR and GPT are supported; GPT header and table CRCs are checked. EBR chains, backup GPT recovery and damaged partition reconstruction are not implemented.
+6. Extract FAT Files: enter the byte offset (0 for a standalone volume image), and select a healthy destination directory. Creates a new Recovered_... folder with a CSV manifest and SHA-256 hashes. Built-in FAT12/16/32 allocated-file extraction uses short names; directory structure is retained with numbered, sanitized names. Long names, deleted files and filesystem repair are not supported.
+7. Extract NTFS / TSK Files: optional pytsk3 dependency. Install with `py -3 -m pip install pytsk3` if a compatible build is available. Some Windows versions require a compiler or a compatible prebuilt wheel; installation is not guaranteed. Supports allocated regular files and default data streams in filesystems supported by that pytsk3 build. The dependency is not bundled, and this path was not executed in the development environment. No deleted files, ADS, ACLs or encryption bypass.
+8. Carve JPEG / PNG / PDF: scans a logical image for contiguous file candidates up to 32 MiB. PNG chunks are CRC-validated; JPEG/PDF candidates use signatures/end markers and can be incomplete or false positives. No fragmented-file reconstruction, original filenames, or general deleted-file recovery. Do not open recovered executables or documents from untrusted media without appropriate isolation.
 
-## Project Objectives
+Use separate healthy destination storage for every output. Never write to the patient or mount the patient read-write. Windows may independently issue commands or mount volumes; use a suitable hardware write blocker when compatible with the recovery workflow. Stable copies of inputs are recommended. Review coverage CSVs before trusting reconstructed files; zero placeholders may otherwise look like ordinary file data. Extraction does not automatically propagate acquisition coverage into individual file quality assessments.
 
-- SSD firmware-level data recovery.
-- Controller and NAND identification.
-- ROM, MPISP and ROM Debug mode diagnostics.
-- Manual firmware loader management.
-- Service Area (SA) analysis.
-- CP module identification and decoding.
-- Bad-block and reassigned-block table analysis.
-- Flash Translation Layer (FTL) reconstruction.
-- Virtual translator construction.
-- Physical and logical sector access.
-- Data imaging and file extraction.
+## SMI research tools retained
 
-## Target Controllers
+- Standard IDENTIFY, external initialization handoff, NAND ID catalog lookup, import of PC-3000/MRT/Easy Tools text logs, SHA-256 inventory of exported SA/CP/ISP resources, sampled NAND dump analysis.
+- Optional decoded-map validation and reconstruction: existing `translator.py` accepts a CSV with `lba,sector_count,source,offset` (offset in bytes). This is only for already decoded mappings and data. Not required for logical acquisition or extraction.
+- Native SMI CP/SA reading, raw NAND acquisition, ECC/descrambling, NAND page mapping discovery, native translator rebuilding and independent loader execution are NOT implemented. SM2258/XT/XT2/XT3 labels are operator session labels, not independently implemented firmware protocols. Diagnostic logs do not include the binary native mappings needed to establish a decoder. A ROM Debug state alone is insufficient for logical acquisition.
 
-| Controller | Development status |
-|---|---|
-| SM2258 | Research |
-| SM2258XT | Experimental |
-| SM2259XT | Experimental |
-| SM2259XT2 | Partial diagnostic support |
-| SM2259XT2G | Research |
-| SM2259XT3 | Planned |
-| SM2259XT3G | Planned |
-| SM2263XT | Future development |
-| SM2267XT | Future development |
+## No-SSD smoke test
 
-Controller listing does not imply complete firmware recovery support.
+Open `sample_recovery/demo_disk.img` using Inspect Logical Partitions (512-byte sectors). Expected partition: LBA 1, byte offset 512, 100 sectors, FAT signature. Use Extract FAT Files at byte offset 512. Expected file `00000001_HELLO.TXT` contains exactly `hello`. Use carving on the same image: one CRC-valid PNG candidate. These are generated test data, not a customer's recovery. The older optional translator example is in `sample_translator/`.
 
-## Current Features
+## Test status
 
-- Windows physical-drive detection.
-- ATA IDENTIFY diagnostics.
-- USB-to-SATA communication.
-- NAND identification database.
-- Firmware BIN inspection.
-- External MPISP and ROM Debug initialization handoff.
-- Import and analysis of PC-3000 and MRT diagnostic logs.
-- SA and CP resource inventory.
-- Logical image acquisition.
-- Unreadable sector handling.
-- MBR and GPT partition detection.
-- Mapping-based logical image reconstruction.
-- FAT12, FAT16 and FAT32 file extraction.
-- Optional NTFS extraction.
-- JPEG, PNG and PDF signature carving.
-- Diagnostic logging and JSON export.
-
-## Primary Development Goal — Virtual Translator Reconstruction
-
-The main purpose of this project is to recover data from SSDs that cannot initialize their original Flash Translation Layer due to firmware or metadata corruption.
-
-The intended virtual translator workflow includes:
-
-1. Identify the SSD controller.
-2. Detect NAND IDs and physical geometry.
-3. Establish ROM Debug access.
-4. Read Service Area resources.
-5. Identify and decode CP modules.
-6. Analyze bad-block and reassigned-block tables.
-7. Identify logical and physical page addresses.
-8. Decode FTL mapping metadata.
-9. Resolve obsolete, relocated and duplicate pages.
-10. Construct a virtual translator.
-11. Provide logical LBA access.
-12. Recover and extract user data.
-
-Native SMI metadata decoding and automatic virtual translator construction are currently under development.
-
-## System Requirements
-
-### Software
-
-- Windows 10 or Windows 11.
-- Python 3.
-- Tkinter.
-- Administrator privileges for physical-drive access.
-- Git (optional).
-- Wireshark and USBPcap for protocol research (optional).
-- pytsk3 for additional filesystem extraction (optional).
-
-### Hardware
-
-- SATA SSD with a supported or research-target SMI controller.
-- USB-to-SATA adapter supporting ATA pass-through.
-- Direct SATA connection where supported.
-- Separate storage device for recovered data and disk images.
-- Experimental SSDs for firmware testing.
-
-Specialized commercial data recovery hardware is not required for offline analysis or standard logical imaging.
-
-## Installation
-
-1. Clone or download the repository.
-2. Install Python 3.
-3. Extract the project files.
-4. Run `START-WINDOWS.bat` as administrator.
-
-For optional filesystem support:
-
-```bash
-python -m pip install pytsk3
-```
-
-## Development Roadmap
-
-### Phase 1 — Device Communication
-
-- [x] Physical-drive enumeration
-- [x] ATA IDENTIFY
-- [x] USB SATA communication
-- [x] Diagnostic logging
-- [ ] Expanded native SATA communication
-
-### Phase 2 — Firmware Diagnostics
-
-- [x] NAND ID database
-- [x] Firmware BIN inspection
-- [x] External ROM Debug handoff
-- [ ] Universal SMI loader support
-- [ ] Controller-specific service interface integration
-- [ ] Automatic NAND geometry detection
-
-### Phase 3 — Service Area and Firmware Resources
-
-- [ ] Native Service Area reading
-- [ ] CP module reading
-- [ ] CP module structure decoding
-- [ ] ISP resource analysis
-- [ ] Bad-block table decoding
-- [ ] Reassigned-block table decoding
-- [ ] Firmware metadata redundancy handling
-
-### Phase 4 — NAND Processing
-
-- [ ] Physical NAND reading
-- [ ] Channel, CE, LUN and plane management
-- [ ] NAND page metadata analysis
-- [ ] ECC processing
-- [ ] XOR and scrambling analysis
-- [ ] NAND interleaving reconstruction
-
-### Phase 5 — Virtual Translator
-
-- [x] Mapping-based logical reconstruction engine
-- [x] Duplicate mapping detection
-- [x] Mapping conflict detection
-- [ ] Native SMI FTL metadata decoding
-- [ ] Automatic logical-to-physical mapping discovery
-- [ ] Sequence-number analysis
-- [ ] Virtual translator reconstruction
-- [ ] Virtual LBA access
-- [ ] Translator reconstruction for corrupted SSD firmware
-
-### Phase 6 — Data Extractor
-
-- [x] Logical disk imaging
-- [x] Read-error handling
-- [x] MBR and GPT detection
-- [x] FAT filesystem extraction
-- [x] Basic RAW file carving
-- [ ] Advanced NTFS recovery
-- [ ] exFAT recovery
-- [ ] Deleted-file recovery
-- [ ] Multi-pass imaging
-- [ ] Automatic bad-sector timeout management
-- [ ] Recovery session resume
-- [ ] Virtual translator integration
-
-## Technical Research Areas
-
-- ATA and SCSI pass-through.
-- Silicon Motion controller architecture.
-- NAND flash memory organization.
-- Firmware metadata structures.
-- Flash Translation Layer algorithms.
-- NAND wear leveling.
-- Garbage collection.
-- Logical-to-physical address translation.
-- Error correction and data integrity.
-- Filesystem reconstruction.
-
-## Contributions Welcome
-
-Contributions are particularly welcome from:
-
-- Embedded firmware engineers.
-- SSD data recovery engineers.
-- NAND flash specialists.
-- Storage protocol developers.
-- Python and C/C++ developers.
-- Filesystem recovery developers.
-- Firmware metadata researchers.
-
-The highest-priority development requirement is native SMI Service Area and CP metadata decoding for virtual translator reconstruction.
-
-Contributors can submit documented protocol information, authorized test resources, anonymized diagnostic logs, reproducible test cases, metadata format documentation and code improvements.
-
-## Project Status
-
-This software is experimental and under active development.
-
-It is not currently a complete replacement for PC-3000 SSD, MRT SSD or other commercial data recovery platforms.
-
-Native SMI translator rebuilding and physical NAND access remain primary development targets. Current logical recovery functionality requires an accessible logical address space or an already reconstructed disk image.
-
-## Safety and Disclaimer
-
-This project is intended for legitimate data recovery, storage research and educational purposes.
-
-Firmware operations may cause permanent data loss or render storage devices inaccessible. Always use expendable test SSDs during development and maintain backups of important data.
-
-The developers accept no responsibility for hardware damage, firmware corruption or data loss resulting from software use.
-
-Third-party firmware, proprietary loaders and commercial software remain the intellectual property of their respective owners.
-
-## License
-
-Project licensing is to be established by the repository owner. Third-party components remain subject to their original licenses.
-
-## Developer
-
-**Abuhurairah**
-
-SSD Data Recovery Engineer & Software Developer
-
-**Intersoft Data Recovery Service & Training — India**
+Run `py -3 -m unittest discover -v`. Linux development tests exercise the software algorithms with generated images; Windows physical-drive access, GUI interaction, real SSD exports and optional pytsk3 execution are unverified. This edition does not replace a hardware SSD recovery platform. No firmware injection or destructive operations are provided.

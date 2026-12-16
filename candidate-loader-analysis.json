@@ -1,0 +1,18 @@
+[
+  {
+    "file": "V0111A0_FYMTC2_00_CQD_MPISP_V0107A_ROMDEBUG_candidate.bin",
+    "bytes": 66048,
+    "sha256": "780d7428b8aca099c82663c0c54e3248deed0305fc47cec48283c72493cd0152",
+    "signature_SM2259XA_offset": 4404,
+    "CQD_MPISP_V0107A_offset": 0,
+    "validated": false
+  },
+  {
+    "file": "V0111A0_FYMTC2_00_MPISP_candidate.bin",
+    "bytes": 62464,
+    "sha256": "ba7cebc124387e1dc649a56f953c7adc4b9b0ea9f7d77e1020d5ceec250a34db",
+    "signature_SM2259XA_offset": 1716,
+    "CQD_MPISP_V0107A_offset": -1,
+    "validated": false
+  }
+]

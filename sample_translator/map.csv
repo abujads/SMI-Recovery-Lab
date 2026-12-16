@@ -1,0 +1,3 @@
+lba,sector_count,source,offset
+3,1,chip.bin,0
+1,1,chip.bin,1024

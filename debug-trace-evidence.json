@@ -1,0 +1,40 @@
+{
+  "source": "all in one sm2259xt2.pcapng",
+  "source_sha256": "60fb5f87921f4744f8ffcd01769e45610bbbae9ee06d5142535423c51ff2f523",
+  "attempts": [
+    {
+      "parameter_frame": 5261,
+      "parameter_sha256": "0fc70700a7550d803604c936955e64be81aabfc4a465b5c6ad43739f0c3d7e98",
+      "parameter_first_sector_matches": true,
+      "loader_frame": 5309,
+      "loader_sha256": "9d0c098d0b58737933c0fc6d7d24aa2f491d91e3f7097055a56a38122e2c0dd2",
+      "loader_first_sector_matches": true,
+      "trigger_frame": 5355,
+      "trigger_payload_matches": true,
+      "first_usb_descriptor_request_frame": 5359,
+      "inquiry_frame": 5391,
+      "post_trigger_inquiry": "SM59XT2A-80-10000001    0",
+      "rom_flash_id_before": "9BC3482510000000",
+      "acknowledgment": "No status IU observed before re-enumeration in this capture",
+      "dbg_verified": false
+    },
+    {
+      "parameter_frame": 5721,
+      "parameter_sha256": "0fc70700a7550d803604c936955e64be81aabfc4a465b5c6ad43739f0c3d7e98",
+      "parameter_first_sector_matches": true,
+      "loader_frame": 5769,
+      "loader_sha256": "57c6fd2a7968727779aa0c4ee60feb6e327cf9b9c7af3783ad1f31920eb7e78c",
+      "loader_first_sector_matches": true,
+      "trigger_frame": 5815,
+      "trigger_payload_matches": true,
+      "first_usb_descriptor_request_frame": 5819,
+      "inquiry_frame": 5851,
+      "post_trigger_inquiry": "SM59XT2A-80-10000001    0",
+      "rom_flash_id_before": "9BC3482510000000",
+      "acknowledgment": "No status IU observed before re-enumeration in this capture",
+      "dbg_verified": false
+    }
+  ],
+  "scope": "Fixed-frame offline audit; staged readback covers only first 512 bytes excluding signature insertion at 0x2E\u20130x35; no proof of full RAM contents or why execution reset.",
+  "conclusion": "Both observed execution attempts were followed by USB enumeration and ROM-model inquiry. A successful DBG transition is not documented. Do not treat these attempts as a validated loader recipe."
+}

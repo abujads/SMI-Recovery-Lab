@@ -1,0 +1,10 @@
+# USB communication capture — donor SSD only
+
+1. Download Wireshark from https://www.wireshark.org/download.html . Select the USBPcap component in the installer (or install from https://desowin.org/usbpcap/). Restart if requested.
+2. Connect an expendable SSD via the same USB-SATA adapter used by EasyTools. Disconnect unrelated USB storage. Close unrelated software and avoid recording private devices. Do not use a customer drive. Do not initialize or format the SSD.
+3. Launch Wireshark as administrator. Select the USBPcap interface corresponding to the adapter; USBPcap interface details or USBPcapCMD device list can help identify the root hub. Start capture before launching EasyTools. Keep the first capture short.
+4. Launch EasyTools, select the verified test SSD, click Rescan Device and Read Flash ID only. Stop and save as `01-ROM-FlashID.pcapng`. Record exact controller marking, mode, adapter model and EasyTools version. If you cannot find the traffic, note whether the device is UASP or USB mass-storage BOT; no need to alter the driver yet.
+5. Only if you already have a known-working loader and expendable SSD, repeat in a separate capture for the MPISP action: `02-MPISP.pcapng`. Note the exact file/hash used and whether the mode changed. Do not use candidate loaders merely to obtain a trace. No factory initialization, format, erase, write or translator repair.
+6. Save a third capture for the post-MPISP Read Flash ID action if available. Upload the pcapng files plus matching screenshots or logs. Do not include customer data; USB captures can contain data from other devices on the same hub. If needed use a dedicated test system/root hub.
+
+USBPcap captures USB traffic, not direct SATA electrical traffic. It may expose SCSI CDBs and payloads, including SAT ATA pass-through if the bridge uses it; it cannot guarantee complete visibility of proprietary commands or their SATA-side translation. A native SATA protocol analyzer is a different option. A capture is evidence, not permission to replay commands on patient drives.
