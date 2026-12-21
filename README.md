@@ -2,6 +2,8 @@
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0.html)
 
+> **Latest release: [SMI Recovery Lab v0.27 — Integrated Recovery](https://github.com/abujads/SMI-Recovery-Lab/releases/tag/Data_recovery_smi_v0.27).** Download the licensed v0.27 source ZIP from the release page. The source files on `main` currently reflect v0.24; the release package contains the newer implementation. Native CP/RBT reading and native translator rebuilding remain experimental research goals, not verified live features.
+
 Windows desktop research utility. Python 3.10+ with Tkinter. No bundled firmware executables or loader binaries. Extract the ZIP and run START-WINDOWS.bat (administrator for physical disks only). For offline jobs run `py -3 gui.py` without elevation. This is not a hardware write blocker.
 
 ## Actual recovery workflow
