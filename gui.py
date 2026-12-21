@@ -1,8 +1,14 @@
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 import json, threading, queue
-from external_session import attach, import_evidence, inventory_exports, CONTROLLERS, MODES, TOOLS
-from logview import render_report, render_hex
+from external_session import import_evidence, inventory_exports
+from native_flash import CONFIRM
+from mpisp import CONFIRM_UPLOAD
+from manual_mpisp import live_upload, live_flash
+from mpisp_info import live_info, CONFIRM_INFO
+from two_stage import live_stage2, live_inspect_state
+from loader_inspect import inspect_bin
+from logview import render_report, render_hex, manual_upload_status
 from transport import scan_windows, probe_selected
 from catalog import find_nand
 from recovery import inspect_dump
@@ -11,20 +17,25 @@ from imaging import image_disk, copy_image
 from disk_image import inspect_image
 from extractor import extract_fat, extract_tsk, carve
 from tkinter import simpledialog
+from metadata import inspect_metadata, compare_metadata, translator_evidence
+from mapping_import import build_from_export
+from case_recovery import recover_case
 
-root=tk.Tk(); root.title('SMI Recovery Lab v0.24 — recovery and extraction edition'); root.geometry('1120x820')
+root=tk.Tk(); root.title('SMI Recovery Lab v0.27 — integrated experimental recovery edition'); root.geometry('1120x880')
 main=ttk.Frame(root,padding=16); main.pack(fill='both',expand=True)
 ttk.Label(main,text='SMI Recovery Lab',font=('Segoe UI',22,'bold')).pack(anchor='w')
-ttk.Label(main,text='External initialization • Logical imaging • Partition inspection • File extraction').pack(anchor='w',pady=(0,12))
+ttk.Label(main,text='Manual loaders • CP / remap research • Virtual image • Data Extractor').pack(anchor='w',pady=(0,12))
 drivebar=ttk.Frame(main); drivebar.pack(fill='x',pady=(0,8))
 ttk.Label(drivebar,text='Detected drives:').pack(side='left')
 drive_choice=ttk.Combobox(drivebar,state='readonly',width=62); drive_choice.pack(side='left',padx=6,fill='x',expand=True)
 method=ttk.Combobox(drivebar,state='readonly',values=['Auto','Native ATA','SAT-16','SAT-12'],width=13); method.set('Auto'); method.pack(side='left')
 disks=[]
-ttk.Label(main,text='Initialize externally, close the other recovery utility, then scan. No loader upload or reset in this edition. Logical imaging requires readable user LBAs. Not a hardware write blocker.',foreground='#925b13',wraplength=980).pack(anchor='w',pady=(4,6))
-buttons=ttk.LabelFrame(main,text='Drive & recovery operations',padding=8); buttons.pack(fill='x',pady=(0,6))
+ttk.Label(main,text='Experimental loaders: existing v0.21 protocol and checks, expendable test SSDs only. Loader 2 is XT2-specific and DBG execution is not proven. Live CP / remap reading and native translator are unavailable. Logical imaging requires readable user LBAs.',foreground='#925b13',wraplength=980).pack(anchor='w',pady=(4,6))
+buttons=ttk.LabelFrame(main,text='1 — Experimental device initialization',padding=8); buttons.pack(fill='x',pady=(0,6))
+research=ttk.LabelFrame(main,text='2 — CP / remap / translator (export analysis only)',padding=8); research.pack(fill='x',pady=(0,6))
+extract=ttk.LabelFrame(main,text='3 — Logical data extractor',padding=8); extract.pack(fill='x',pady=(0,6))
 log_buttons=ttk.Frame(main); log_buttons.pack(fill='x',pady=(0,8))
-status=tk.StringVar(value='Ready — initialize externally, then scan and select the test SSD.'); ttk.Label(main,textvariable=status).pack(anchor='w')
+status=tk.StringVar(value='Ready — scan and select an expendable test SSD, or open exported research files.'); ttk.Label(main,textvariable=status).pack(anchor='w')
 tabs=ttk.Notebook(main); tabs.pack(fill='both',expand=True,pady=(6,0))
 def text_tab(name,wrap='none'):
     frame=ttk.Frame(tabs); tabs.add(frame,text=name)
@@ -70,7 +81,10 @@ def poll():
         show_text(hex_view,render_hex(value) if ok else 'No response: operation failed.')
         show_text(raw_view,json.dumps(value,indent=2,ensure_ascii=False) if ok else 'No report: '+value)
         tabs.select(0)
-        status.set('Complete — '+operation if ok and not (isinstance(value,dict) and value.get('operation_ok') is False) else 'Failed — see diagnostic log')
+        if ok and isinstance(value,dict) and value.get('manual_mpisp'):
+            status.set(manual_upload_status(value))
+        else:
+            status.set('Complete — '+operation if ok and not (isinstance(value,dict) and value.get('operation_ok') is False) else 'Failed — see diagnostic log')
     except queue.Empty:pass
     try:
         while True:
@@ -89,25 +103,49 @@ def live():
     disk=disks[i]
     if not disk['probe_allowed']:messagebox.showerror('Protected or unsupported','This disk cannot be actively probed.');return
     run(probe_selected,disk,method.get(),operation="Identify selected drive")
-def attach_external():
+def native_flash():
     i=drive_choice.current()
-    if not 0<=i<len(disks) or not disks[i]['probe_allowed']:
-        messagebox.showerror('Select drive','Scan and select an unprotected test SSD first.');return
+    if not 0<=i<len(disks):messagebox.showerror('Select drive','Scan drives and select a sacrificial USB SMI ROM SSD.');return
     disk=disks[i]
-    dialog=tk.Toplevel(root); dialog.title('External initialization handoff'); dialog.transient(root); dialog.grab_set()
-    frame=ttk.Frame(dialog,padding=16); frame.pack(fill='both',expand=True)
-    ttk.Label(frame,text='Report the state shown by your external recovery tool.',wraplength=420).grid(row=0,column=0,columnspan=2,sticky='w',pady=(0,10))
-    inputs=[]
-    for row,(label,options,default) in enumerate([('Controller',CONTROLLERS,'Unknown'),('Mode',MODES,'Unknown'),('Initialized with',TOOLS,'Easy Tools')],1):
-        ttk.Label(frame,text=label).grid(row=row,column=0,sticky='w',padx=(0,8),pady=4)
-        c=ttk.Combobox(frame,values=options,state='readonly',width=24); c.set(default); c.grid(row=row,column=1,sticky='ew'); inputs.append(c)
-    ttk.Label(frame,text='NAND ID (optional)').grid(row=4,column=0,sticky='w'); nand=ttk.Entry(frame); nand.grid(row=4,column=1,sticky='ew',pady=4)
-    ttk.Label(frame,text='Only standard ATA IDENTIFY is issued. Mode remains operator-reported.',wraplength=420).grid(row=5,column=0,columnspan=2,pady=8)
-    def submit():
-        values=[c.get() for c in inputs]+[nand.get()]; dialog.destroy()
-        run(attach,disk,method.get(),*values,operation='Attach externally initialized SSD')
-    ttk.Button(frame,text='Identify and record session',command=submit).grid(row=6,column=0,columnspan=2,sticky='ew')
-    dialog.protocol('WM_DELETE_WINDOW',dialog.destroy)
+    if not disk['probe_allowed']:messagebox.showerror('Protected disk','Active probe blocked.');return
+    if method.get() not in ('Auto','SAT-16'):messagebox.showerror('Transport','Experimental Flash ID requires SAT-16.');return
+    if messagebox.askokcancel('Warning — experimental Flash ID',f"PhysicalDrive{disk['number']} — {disk['model']}\n\nROM Flash ID sends a write-direction vendor mailbox command. It may overwrite data or change firmware state. Not a write blocker. Use only expendable SSDs. Close other disk tools.",icon='warning',default='cancel'):
+        run(live_flash,disk,CONFIRM,operation='Read Flash ID (experimental SMI ROM)')
+def upload_mpisp():
+    i=drive_choice.current()
+    if not 0<=i<len(disks):messagebox.showerror('Select drive','Scan and select a sacrificial USB SMI ROM SSD first.');return
+    disk=disks[i]
+    if not disk['probe_allowed'] or method.get() not in ('Auto','SAT-16'):messagebox.showerror('Protected / unsupported','Select USB SAT-16 donor only.');return
+    p=filedialog.askopenfilename(filetypes=[('Loader BIN','*.bin'),('All files','*.*')])
+    if not p:return
+    if messagebox.askokcancel('Warning — experimental MPISP upload',f"PhysicalDrive{disk['number']} — {disk['model']}\nLoader: {p}\n\nFresh ROM mode required. Select a loader appropriate for the controller and NAND. Non-original loaders and SM2258XT are unverified. This sends write-direction transfers and executes firmware. May destroy data. Close all other disk tools. Use only expendable SSDs.",icon='warning',default='cancel'):
+        run(live_upload,disk,p,CONFIRM_UPLOAD,operation='Upload manual MPISP (Lab)')
+def read_mpisp_info(include_mpinfo=False):
+    i=drive_choice.current()
+    if not 0<=i<len(disks):messagebox.showerror('Select drive','Scan and select the USB test SSD in MPISP mode.');return
+    disk=disks[i]
+    if not disk['probe_allowed'] or method.get() not in ('Auto','SAT-16'):messagebox.showerror('Protected / unsupported','Select USB SAT-16 donor only.');return
+    if messagebox.askokcancel('Warning — experimental MPISP info',f"PhysicalDrive{disk['number']} — {disk['model']}\n\nMPISP diagnostics send write-direction mailbox requests. May alter NAND or destroy data. Expendable SSD only. Close other disk tools.",icon='warning',default='cancel'):
+        run(live_info,disk,CONFIRM_INFO,include_mpinfo,operation='Read original firmware / MPINFO (Lab)' if include_mpinfo else 'Read MPISP information (Lab)')
+def inspect_any_loader():
+    p=filedialog.askopenfilename(title="Inspect any loader BIN (offline)",filetypes=[("Loader BIN","*.bin"),("All files","*.*")])
+    if p:run(inspect_bin,p,operation="Inspect any loader BIN (offline)")
+def upload_debug():
+    i=drive_choice.current()
+    if not 0<=i<len(disks):messagebox.showerror('Select drive','Select the expendable USB XT2 SSD with Loader 1 running in MPISP mode.');return
+    disk=disks[i]
+    if not disk['probe_allowed'] or method.get() not in ('Auto','SAT-16'):messagebox.showerror('Protected / unsupported','Select USB SAT-16 donor only.');return
+    loader=filedialog.askopenfilename(title='Choose Loader 2 — ROM Debug BIN',filetypes=[('Loader BIN','*.bin'),('All files','*.*')])
+    if not loader:return
+    if messagebox.askokcancel('Warning — experimental Loader 2',f"PhysicalDrive{disk['number']} — {disk['model']}\n\nLoader 1 must already be running. The program will verify the running MPISP session and attempt Loader 2 directly, without a separate parameter upload, reset or power cycle. Existing parameters may not be sufficient. The in-place protocol is experimental and may fail or cause the controller to reset itself. Different debug firmware revisions allowed. May destroy data. Expendable SSD only. No automatic retry. Close other disk tools.",icon='warning',default='cancel'):
+        run(live_stage2,disk,loader,operation='Loader 2 — Direct ROM Debug (Lab)')
+def inspect_loader2():
+    i=drive_choice.current()
+    if not 0<=i<len(disks):messagebox.showerror('Select drive','Select the same USB test SSD.');return
+    disk=disks[i]
+    if not disk['probe_allowed'] or method.get() not in ('Auto','SAT-16'):messagebox.showerror('Protected / unsupported','Select USB SAT-16 donor only.');return
+    if messagebox.askokcancel('Inspect Loader 2 state','Only IDENTIFY and one vendor data-in handshake read will be sent. No upload, reset or execution. Vendor reads may affect controller state; use expendable SSD only.',icon='warning',default='cancel'):
+        run(live_inspect_state,disk,operation='Inspect Loader 2 State (Lab)')
 def import_logs():
     paths=filedialog.askopenfilenames(title='Import external recovery logs',filetypes=[('Text logs','*.txt *.log'),('All files','*.*')])
     if paths:run(import_evidence,paths,operation='Import external recovery logs')
@@ -176,6 +214,53 @@ def extract_job(kind):
     if kind=='carve':run(carve,p,out,32*1024*1024,progress_q.put,operation='Carve contiguous file candidates')
     else:run(extract_fat if kind=='fat' else extract_tsk,p,offset,out,progress_q.put,operation='Extract allocated files ('+kind.upper()+')')
 
+def evidence_job():
+    paths=filedialog.askopenfilenames(title="Select recovery logs",filetypes=[("Logs","*.txt *.log"),("All files","*.*")])
+    if paths:run(translator_evidence,paths,operation="Translator stage evidence")
+
+def metadata_job(compare=False):
+    p=filedialog.askopenfilename(title='Select exported SA / CP binary (regular file)')
+    if not p:return
+    q=None
+    if compare:
+        q=filedialog.askopenfilename(title='Select second metadata copy')
+        if not q:return
+    n=simpledialog.askinteger('Record geometry','Record bytes (hypothesis or documented export layout):',initialvalue=512,minvalue=1,maxvalue=65536)
+    if n is None:return
+    if compare:
+        run(compare_metadata,p,q,n,operation='Compare metadata copies')
+    else:
+        offset=simpledialog.askinteger('Start offset','Start byte offset:',initialvalue=0,minvalue=0)
+        if offset is not None:run(inspect_metadata,p,n,offset,operation='Inspect SA / CP binary')
+
+def documented_import(build=True):
+    profile=filedialog.askopenfilename(title='Select documented export layout JSON (not a native SMI decoder)',filetypes=[('JSON profile','*.json')])
+    if not profile:return
+    metadata=filedialog.askopenfilename(title='Select exported mapping metadata binary')
+    if not metadata:return
+    data=filedialog.askopenfilename(title='Select decoded NAND data export')
+    if not data:return
+    output=None
+    if build:
+        if not messagebox.askokcancel('Documented offline mapping','Use only a verified record layout and decoded data. Missing sectors are zero placeholders. This is not native SMI translator reconstruction. Continue?'):return
+        output=filedialog.asksaveasfilename(title='New logical image',defaultextension='.img')
+        if not output:return
+    run(build_from_export,metadata,data,profile,output,progress_q.put,operation='Import documented binary mapping')
+
+def case_job():
+    p=filedialog.askopenfilename(title='Select logical image (not raw NAND)')
+    if not p:return
+    s=simpledialog.askinteger('Logical geometry','Logical sector size (512 or 4096):',initialvalue=512,minvalue=512,maxvalue=4096)
+    if s is None:return
+    if s not in (512,4096):messagebox.showerror('Invalid geometry','Choose 512 or 4096.');return
+    parent=filedialog.askdirectory(title='Select healthy destination parent')
+    if not parent:return
+    from pathlib import Path
+    from datetime import datetime
+    out=Path(parent)/('Case_'+datetime.now().strftime('%Y%m%d_%H%M%S_%f'))
+    do_carve=messagebox.askyesno('Optional carving','Also scan for contiguous JPEG, PNG and PDF candidates?')
+    run(recover_case,p,out,s,do_carve,progress_q.put,operation='Recover logical image case')
+
 def nand_search():
     n=simpledialog.askstring("NAND ID", "Enter six-byte NAND ID (hex):")
     if n:run(find_nand,n)
@@ -197,9 +282,14 @@ def save_log():
 def clear_log():
     if messagebox.askyesno('Clear log','Clear displayed session history? Latest JSON and HEX remain available.'):
         show_text(action_log,'')
-for label,fn in [('Scan Drives',scan),('Identify Selected Drive',live),('Attach Initialized SSD',attach_external),('Import Recovery Logs',import_logs),('Inventory SA / CP / ISP Exports',exports),('Sample Exported Dump',sample_dump),('NAND ID Search',nand_search),('Validate Translator Map',lambda:translator_job(False)),('Rebuild Translator Image (optional map)',lambda:translator_job(True)),('Acquire Logical SSD Image',image_live),('Copy and Hash Image',image_copy),('Inspect Logical Partitions',partition_scan),('Extract FAT Files',lambda:extract_job('fat')),('Extract NTFS / TSK Files',lambda:extract_job('tsk')),('Carve JPEG / PNG / PDF',lambda:extract_job('carve'))]:
-    i=len(jobs); b=ttk.Button(buttons,text=label,command=fn); b.grid(row=i//3,column=i%3,padx=4,pady=4,sticky='ew'); jobs.append(b)
-for col in range(3):buttons.columnconfigure(col,weight=1)
+def operation_group(parent, actions):
+    for i,(label,fn) in enumerate(actions):
+        b=ttk.Button(parent,text=label,command=fn)
+        b.grid(row=i//3,column=i%3,padx=4,pady=3,sticky='ew'); jobs.append(b)
+    for col in range(3):parent.columnconfigure(col,weight=1)
+operation_group(buttons,[('Scan Drives',scan),('Identify Selected Drive',live),('Read Flash ID (Lab)',native_flash),('Loader 1 — Upload MPISP',upload_mpisp),('Loader 2 — Upload ROM Debug (XT2 Lab)',upload_debug),('Inspect Loader 2 State',inspect_loader2),('Read MPISP Info (Lab)',read_mpisp_info),('Read Original Firmware (Lab)',lambda:read_mpisp_info(True)),('Inspect Any Loader BIN (Offline)',inspect_any_loader)])
+operation_group(research,[('Import Recovery Logs',import_logs),('Inventory SA / CP / ISP Exports',exports),('CP / Remap / Translator Log Evidence',evidence_job),('Inspect SA / CP Binary',lambda:metadata_job(False)),('Compare Metadata Copies',lambda:metadata_job(True)),('Sample Exported Dump',sample_dump),('NAND ID Search',nand_search),('Import Documented Binary Map',lambda:documented_import(False)),('Build From Documented Binary Map',documented_import),('Validate Decoded Map',lambda:translator_job(False)),('Build Image From Decoded Map',lambda:translator_job(True))])
+operation_group(extract,[('Acquire Logical SSD Image',image_live),('Recover Logical Image Case',case_job),('Copy and Hash Image',image_copy),('Inspect Logical Partitions',partition_scan),('Extract FAT Files',lambda:extract_job('fat')),('Extract NTFS / TSK Files',lambda:extract_job('tsk')),('Carve JPEG / PNG / PDF',lambda:extract_job('carve'))])
 for label,fn in [('Save Text Log',save_log),('Save JSON Report',save),('Clear Log',clear_log)]:
     b=ttk.Button(log_buttons,text=label,command=fn); b.pack(side='left',padx=(0,8)); jobs.append(b)
 root.after(100,poll); root.mainloop()
