@@ -4,6 +4,11 @@
 
 Windows desktop research utility. Python 3.10+ with Tkinter. No bundled firmware executables or loader binaries. Experimental loader operations may alter firmware or destroy data. Use expendable test SSDs only. Extract the ZIP and run START-WINDOWS.bat (administrator for physical disks only). For offline jobs run `py -3 gui.py` without elevation. This is not a hardware write blocker.
 
+
+> **Latest release: v0.27 — Integrated Recovery** · [Download the GPL-licensed ZIP](https://github.com/abujads/SMI-Recovery-Lab/releases/download/Data_recovery_smi_v0.27/SMI-Recovery-Lab-v0.27-GPL.zip) · [Release notes](https://github.com/abujads/SMI-Recovery-Lab/releases/tag/Data_recovery_smi_v0.27) · [Report an issue](https://github.com/abujads/SMI-Recovery-Lab/issues)
+>
+> The `main` branch contains the v0.27 implementation. Use the attached release ZIP or `main` for v0.27; GitHub's automatically generated source archives for the existing release tag point to an earlier commit.
+
 ## v0.27 changes and scope
 
 The v0.21 experimental loader modules and their original live checks have been restored unchanged. The main GUI now groups device initialization, exported CP/remap/translator research, and logical extraction. The Attach Initialized SSD dialog is removed. Loader 1 and Loader 2 are separate manual file-selection operations. No automatic power reset is added. The experimental Loader 2 backend still requires its XT2 profile; no SM2258/SM2258XT Loader 2 protocol is newly implemented. ROM Debug execution has not been independently confirmed. MPISP transfer and post-upload verification remain separate statuses. Existing system-disk, NAND and live-protocol checks are preserved. No new vendor commands were derived from the PC-3000 installation.
@@ -54,6 +59,10 @@ These offline tools do not acquire SA/CP resources from a device or automaticall
 **Recover Logical Image Case**: choose an existing logical image and correct sector size. Creates a new case directory with input SHA-256, partition inspection, automated allocated FAT extraction, optional carving and case_report.json. If an adjacent .coverage.csv exists, validates its ordered contiguous ranges and reports missing and unacquired bytes; otherwise coverage is unknown. It does not validate the provenance of the coverage report or propagate missing sectors into individual file confidence. Non-FAT volumes are explicitly skipped; use the existing optional TSK operation separately. A completed extraction is not evidence that all original data was recovered. Source images must be stable, regular files. Use a separate healthy destination.
 
 **v0.26 release boundary (historical):** native SMI Service Area acquisition, CP format decoding, physical NAND acquisition and native controller virtual translator construction remain unavailable. No independent ROM Debug loader or live vendor command replay is added. The full PC-3000/MRT equivalent has not been implemented. This is the consolidated research release, not a production-ready recovery system. No proprietary loader files or customer dumps are intentionally included. Windows hardware, GUI interaction and pytsk3 runtime remain untested.
+
+## Contributing
+
+Contributions, reproducible bug reports, and documented research are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for testing and data-handling guidelines.
 
 ## License
 

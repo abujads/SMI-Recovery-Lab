@@ -1,0 +1,16 @@
+# Python-generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+# Local editor and build outputs
+.vscode/
+.idea/
+build/
+dist/
+# Local recovery outputs (keep patient data outside the repository)
+Recovered_*/
+*.coverage.csv

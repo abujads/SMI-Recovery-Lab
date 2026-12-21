@@ -1,0 +1,27 @@
+{
+  "format": "documented-fixed-record-v1",
+  "layout_reference": "Synthetic demonstration only \u2014 NOT Silicon Motion metadata",
+  "record_bytes": 16,
+  "sector_bytes": 512,
+  "total_sectors": 4,
+  "sectors_per_record": 1,
+  "byte_order": "little",
+  "lba_field": [
+    0,
+    4
+  ],
+  "byte_offset_field": [
+    4,
+    4
+  ],
+  "sequence_field": [
+    8,
+    4
+  ],
+  "sequence_order": "unsigned_nonwrapping",
+  "valid_field": [
+    12,
+    4
+  ],
+  "valid_value": 1
+}
