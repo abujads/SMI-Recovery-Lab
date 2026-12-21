@@ -1,5 +1,7 @@
 # SMI Recovery Lab v0.24 — Recovery and extraction edition
 
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0.html)
+
 Windows desktop research utility. Python 3.10+ with Tkinter. No bundled firmware executables or loader binaries. Extract the ZIP and run START-WINDOWS.bat (administrator for physical disks only). For offline jobs run `py -3 gui.py` without elevation. This is not a hardware write blocker.
 
 ## Actual recovery workflow
@@ -28,3 +30,11 @@ Open `sample_recovery/demo_disk.img` using Inspect Logical Partitions (512-byte 
 ## Test status
 
 Run `py -3 -m unittest discover -v`. Linux development tests exercise the software algorithms with generated images; Windows physical-drive access, GUI interaction, real SSD exports and optional pytsk3 execution are unverified. This edition does not replace a hardware SSD recovery platform. No firmware injection or destructive operations are provided.
+
+## License
+
+Copyright (C) 2026 Abuhurairah.
+
+The original SMI Recovery Lab source code is licensed under the GNU General Public License, version 3 (GPL-3.0-only). See [LICENSE](LICENSE) for the full terms.
+
+Third-party firmware, loaders, tools and other materials are not relicensed by this notice and remain subject to their respective rights and licenses. Users must obtain any required external tools and firmware lawfully.
